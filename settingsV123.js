@@ -570,26 +570,26 @@
         const result = await root.LiveVaultListeningRecoveryV203.restoreAll({ onProgress: status });
         listeningRecoveryNotice = result.eventCount.toLocaleString() + ' listens stored on this device, from '
           + dateOnly(result.firstListenedAt) + ' to ' + dateOnly(result.lastListenedAt) + '.';
-        if (result.warning) {
-          listeningRecoveryNotice += ' ' + result.warning;
-        } else {
-          status('History restored. Rebuilding listening statistics…');
-          try {
-            const prepared = await root.BandmarkrGau5PreparationIntegrationV121?.runPreparation?.({ userInitiated: true });
-            if (prepared?.state?.status === 'complete') {
-              if (previousActivation === 'active') {
-                const activated = await root.BandmarkrListeningCanonicalActivation.activate({ bands: bandState() });
-                try { if (typeof listeningEvents !== 'undefined') listeningEvents = activated.events; } catch (_) {}
-              }
-              listeningRecoveryNotice += ' Listening statistics updated.';
-            } else {
-              listeningRecoveryNotice += ' Statistics are being prepared; reopen BANDMARKR if preparation pauses.';
+        // Always update locally derived totals from the verified records.
+        // ListenBrainz may still need connecting, but that must not leave the
+        // restored Spotify statistics unusable on the new phone.
+        status('History restored. Rebuilding listening statistics…');
+        try {
+          const prepared = await root.BandmarkrGau5PreparationIntegrationV121?.runPreparation?.({ userInitiated: true });
+          if (prepared?.state?.status === 'complete') {
+            if (previousActivation === 'active') {
+              const activated = await root.BandmarkrListeningCanonicalActivation.activate({ bands: bandState() });
+              try { if (typeof listeningEvents !== 'undefined') listeningEvents = activated.events; } catch (_) {}
             }
-          } catch (error) {
-            listeningRecoveryNotice += ' History is safe, but statistics need an update under Advanced settings: '
-              + (error?.message || 'Preparation stopped.');
+            listeningRecoveryNotice += ' Listening statistics updated.';
+          } else {
+            listeningRecoveryNotice += ' Statistics are being prepared; reopen BANDMARKR if preparation pauses.';
           }
+        } catch (error) {
+          listeningRecoveryNotice += ' History is safe, but statistics need an update under Advanced settings: '
+            + (error?.message || 'Preparation stopped.');
         }
+        if (result.warning) listeningRecoveryNotice += ' ' + result.warning;
         await renderUnifiedSettings();
       } catch (error) {
         listeningRecoveryNotice = error?.message || 'Restoration failed; existing listening history was preserved.';
