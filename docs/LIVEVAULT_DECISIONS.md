@@ -1,4 +1,14 @@
 # LiveVault Decisions
+## v203 — Read-only validated recovery plus future ListenBrainz continuity
+
+**Decision:** Historical Spotify listens and existing ListenBrainz incrementals in Cloudflare R2 are immutable reference backups. A new Settings > Data restore action must verify every download, merge it into IndexedDB without deleting existing observations, and only then attempt a full provider catch-up from the historical archive boundary. Remote archive restoration never invokes replaceEvents. An incremental download fails before local merge if any object fails verification. Duplicate source IDs or same-second normalized artist/title fingerprints are ignored; no provider-owned evidence or reviewed decisions are guessed or overwritten.
+
+**Continuity:** Existing device-local ListenBrainz credential remains required. Keep six-hour foreground/open-app synchronization with seven-day overlap and a 30-day cadence to re-audit at least 60 days for late history. Persist local audit timestamps; a new device without an audit marker must start at the verified Spotify archive boundary. Upload new ListenBrainz observations into immutable content-addressed R2 objects *before* local merge, including already-local observations during a historical audit, so local-only listens are not silently excluded from remote backup. Never silently truncate a large or ambiguous provider page.
+
+**Settings:** Replace the destructive generic history import/remove controls with one Restore listening history button, keep Cloudflare/Spotify/ListenBrainz connections and export, retain advanced statistics and media repairs, collapse device erasure into Advanced settings, remove duplicate Cloudflare disconnect. Preserve original/reviewed listening totals choice; re-prepare statistics after restoration and preserve the active choice when successful.
+
+**Limits:** Verified backup coverage and provider paging cannot prove upstream scrobbles that were never submitted. A provider outage, >5,000-listen backlog, rate limit, missing credentials or constrained mobile browser storage must produce actionable incomplete/failed status rather than a false guarantee. Automatic sync only operates when BANDMARKR is open or foregrounded, not as a guaranteed closed-app background service. No new R2 paths, Worker permission changes, production workflows, secrets, or production writes during development. Merge/deploy need separate authorization.
+
 
 ## v202 Non-destructive Europe-only future discovery
 
