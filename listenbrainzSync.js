@@ -159,12 +159,14 @@
   function saveConnection(value, storage = root?.localStorage) {
     if (!storage?.setItem) throw new Error('This browser cannot store the ListenBrainz connection.');
     const current = connection(storage);
+    const userName = String(value.userName || current?.userName || '');
+    const sameUser = current?.userName === userName;
     storage.setItem(SETTINGS_KEY, JSON.stringify({
-      token: String(value.token || current?.token || ''),
-      userName: String(value.userName || current?.userName || ''),
-      lastSyncAt: value.lastSyncAt || current?.lastSyncAt || null,
-      lastHistoricalAuditAt: value.lastHistoricalAuditAt || current?.lastHistoricalAuditAt || null,
-      historyStartAt: value.historyStartAt || current?.historyStartAt || null,
+      token: String(value.token || (sameUser ? current?.token : '') || ''),
+      userName,
+      lastSyncAt: value.lastSyncAt || (sameUser ? current?.lastSyncAt : null) || null,
+      lastHistoricalAuditAt: value.lastHistoricalAuditAt || (sameUser ? current?.lastHistoricalAuditAt : null) || null,
+      historyStartAt: value.historyStartAt || (sameUser ? current?.historyStartAt : null) || null,
     }));
   }
 
