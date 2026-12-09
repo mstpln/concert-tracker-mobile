@@ -176,10 +176,14 @@
     if (validated.events.length !== current.manifest.archive.eventCount) {
       throw new Error('The remote listening backup count does not match its manifest.');
     }
-    await root.LiveVaultSpotifyHistory.replaceEvents(validated.events, { sourceSha256: sha256 });
+    // Merge instead of replacing: the device may already hold newer ListenBrainz
+    // events. A verified archive is read-only and must never erase them.
+    const merged = await root.LiveVaultSpotifyHistory.mergeEvents(validated.events);
     await root.LiveVaultSpotifyHistory.applyToApp();
     return {
       restored: validated.events.length,
+      added: merged.added,
+      skipped: merged.skipped,
       firstListenedAt: validated.events[0]?.listenedAt || null,
       lastListenedAt: validated.events.at(-1)?.listenedAt || null,
     };
