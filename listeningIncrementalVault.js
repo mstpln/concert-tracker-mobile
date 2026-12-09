@@ -116,11 +116,13 @@
     };
   }
 
-  async function storeIncrementalEvents(events) {
+  async function storeIncrementalEvents(events, { includeExistingLocal = false } = {}) {
     if (!root?.crypto?.subtle || !root?.CompressionStream) {
       throw new Error('This browser cannot create verified listening updates.');
     }
-    const existingLocal = await root.LiveVaultSpotifyHistory?.loadStoredEvents?.() || [];
+    // A full audit must back up local-only listens too, not discard them
+    // merely because they already exist on this phone.
+    const existingLocal = includeExistingLocal ? [] : await root.LiveVaultSpotifyHistory?.loadStoredEvents?.() || [];
     const accepted = filterNewEvents(events, existingLocal);
     const groups = new Map();
     for (const event of accepted) {
