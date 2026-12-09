@@ -14,6 +14,8 @@
   let syncPromise = null;
   let foregroundSyncObserved = false;
   const RECENT_OVERLAP_MS = 7 * 24 * 60 * 60 * 1000;
+  const PERIODIC_AUDIT_MS = 30 * 24 * 60 * 60 * 1000;
+  const AUDIT_LOOKBACK_MS = 60 * 24 * 60 * 60 * 1000;
 
   function normalizeText(value) {
     return String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('en');
@@ -257,18 +259,26 @@
       }
       const history = root.LiveVaultSpotifyHistory;
       const meta = await history.getMeta().catch(() => null);
-      const shouldAudit = full || !remote.lastHistoricalAuditAt;
+      const auditedAt = Date.parse(remote.lastHistoricalAuditAt || '') || 0;
+      const shouldAudit = full || !auditedAt || Date.now() - auditedAt >= PERIODIC_AUDIT_MS;
+      const lastLocal = Date.parse(meta?.lastListenedAt || '') || 0;
       let startAt = fromAt;
       if (shouldAudit && !startAt) {
-        // Never derive initial historical coverage from the most recent listen:
-        // that would silently skip months missing on a new device.
-        const { manifest } = await root.LiveVaultListeningVault.readManifest();
-        startAt = manifest?.archive?.lastListenedAt || null;
-        if (!startAt) throw new Error('The Cloudflare Spotify archive is missing a recovery boundary.');
+        if (!auditedAt || full) {
+          // A new device must audit from the historic Spotify archive boundary.
+          // Using its latest local ListenBrainz timestamp can hide older gaps.
+          const { manifest } = await root.LiveVaultListeningVault.readManifest();
+          startAt = manifest?.archive?.lastListenedAt || null;
+          if (!startAt) throw new Error('The Cloudflare Spotify archive is missing a recovery boundary.');
+        } else {
+          // Periodically recheck older delayed scrobbles too. If the device was
+          // unused for months, start before its last known listen instead.
+          startAt = new Date(Math.max(0, Math.min(lastLocal ? lastLocal - RECENT_OVERLAP_MS : 0,
+            Date.now() - AUDIT_LOOKBACK_MS))).toISOString();
+        }
       }
       const boundary = Date.parse(startAt || '');
       if (shouldAudit && !Number.isFinite(boundary)) throw new Error('Listening history has no verified starting date.');
-      const lastLocal = Date.parse(meta?.lastListenedAt || '') || 0;
       const afterMs = shouldAudit ? boundary - 1000 : Math.max(0, lastLocal - RECENT_OVERLAP_MS);
       const incoming = await fetchNewListens({ ...remote, afterMs });
       // Save to the existing private Cloudflare vault *before* accepting new
