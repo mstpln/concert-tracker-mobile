@@ -169,31 +169,48 @@
     return { stored: additions.reduce((sum, item) => sum + item.eventCount, 0), objects: additions, accepted };
   }
 
-  async function restoreIncrementals() {
-    if (!root?.DecompressionStream) return { added: 0, skipped: 0 };
+  async function restoreIncrementals({ onProgress } = {}) {
+    if (!root?.DecompressionStream) throw new Error('This browser cannot restore compressed listening backups.');
     const current = await readManifest();
     const objects = Array.isArray(current.manifest.incrementals) ? current.manifest.incrementals : [];
-    let added = 0;
-    let skipped = 0;
-    for (const item of objects) {
-      if (!item?.path || !item?.sha256) continue;
+    const validated = [];
+    // Check *every* object before writing any of them to the phone. Merge once
+    // instead of scanning the 250k+ local history for each small chunk.
+    for (let index = 0; index < objects.length; index += 1) {
+      const item = objects[index];
+      if (!item?.path || !item?.sha256 || !Number.isSafeInteger(item.eventCount) || item.eventCount < 1) {
+        throw new Error('A listening backup entry is incomplete.');
+      }
+      if (!item.path.startsWith(PREFIX) || !/^[0-9a-f]{64}$/.test(item.sha256)) {
+        throw new Error('A listening backup entry has an invalid path or checksum.');
+      }
       const result = await remoteGet(item.path);
-      if (result.missing) throw new Error(`Listening update ${item.path} is missing.`);
+      if (result.missing) throw new Error('A listening update listed in Cloudflare is missing.');
       const text = await gunzipText(await result.response.blob());
       const sha256 = await digestHex(text);
-      if (sha256 !== item.sha256) throw new Error(`Listening update ${item.path} failed its integrity check.`);
+      if (sha256 !== item.sha256) throw new Error('A listening update failed its integrity check.');
       let payload;
       try { payload = JSON.parse(text); }
-      catch (_) { throw new Error(`Listening update ${item.path} is invalid.`); }
-      if (payload?.kind !== PAYLOAD_KIND || payload?.schemaVersion !== SCHEMA_VERSION || !Array.isArray(payload.events)) {
-        throw new Error(`Listening update ${item.path} is not supported.`);
+      catch (_) { throw new Error('A listening update is invalid JSON.'); }
+      if (payload?.kind !== PAYLOAD_KIND || payload?.schemaVersion !== SCHEMA_VERSION
+          || payload?.source !== 'listenbrainz' || !Array.isArray(payload.events)
+          || payload.events.length !== item.eventCount || payload.month !== item.month) {
+        throw new Error('A listening update does not match the manifest.');
       }
-      const merged = await root.LiveVaultSpotifyHistory.mergeEvents(payload.events, { source: 'listenbrainz' });
-      added += merged.added || 0;
-      skipped += merged.skipped || 0;
+      for (const raw of payload.events) {
+        const event = root.LiveVaultSpotifyHistory.sanitizeEvent(raw);
+        if (!event || event.source !== 'listenbrainz' || monthKey(event.listenedAt) !== item.month) {
+          throw new Error('A listening update contains invalid or misdated events.');
+        }
+        validated.push(event);
+      }
+      if (onProgress) onProgress(index + 1, objects.length);
     }
-    if (added) await root.LiveVaultSpotifyHistory.applyToApp();
-    return { added, skipped };
+    const merged = validated.length
+      ? await root.LiveVaultSpotifyHistory.mergeEvents(validated)
+      : { added: 0, skipped: 0 };
+    if (merged.added) await root.LiveVaultSpotifyHistory.applyToApp();
+    return { added: merged.added, skipped: merged.skipped, verified: objects.length };
   }
 
   function install() {
