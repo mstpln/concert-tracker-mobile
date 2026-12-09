@@ -104,6 +104,33 @@ test('Data presents coverage, connections, export and device controls without ol
   await expectNoHorizontalOverflow(page);
 });
 
+
+test('Restore rebuilds local listening statistics even when ListenBrainz is not yet connected', async ({ page }) => {
+  await openSettings(page);
+  await page.evaluate(() => {
+    window.__qaV203Prepared = 0;
+    window.LiveVaultListeningRecoveryV203.restoreAll = async ({ onProgress }) => {
+      onProgress('Checking synthetic local backups…');
+      return {
+        eventCount: 253097,
+        firstListenedAt: '2009-01-16T00:00:00Z',
+        lastListenedAt: '2026-11-19T00:00:00Z',
+        warning: 'Connect ListenBrainz to recover newer listens.',
+      };
+    };
+    window.BandmarkrGau5PreparationIntegrationV121.runPreparation = async () => {
+      window.__qaV203Prepared += 1;
+      return { state: { status: 'complete' } };
+    };
+  });
+  const screen = page.locator('#screen-settings');
+  await screen.getByRole('tab', { name: 'Data' }).click();
+  await screen.getByRole('button', { name: 'Restore listening history' }).click();
+  await expect(screen.locator('[data-v203-history-status]')).toContainText('Listening statistics updated.');
+  await expect(screen.locator('[data-v203-history-status]')).toContainText('Connect ListenBrainz');
+  expect(await page.evaluate(() => window.__qaV203Prepared)).toBe(1);
+});
+
 for (const colorScheme of ['light','dark']) {
   test(`Settings v123 follows the ${colorScheme} app theme`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
