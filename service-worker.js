@@ -1,6 +1,6 @@
 'use strict';
 importScripts('./version.js');
-const CACHE_NAME_LITERAL = 'v202';
+const CACHE_NAME_LITERAL = 'v203';
 // Previous merged release marker retained for regression coverage: CACHE_NAME_LITERAL = 'v200'.
 // Previous release marker retained for regression coverage: CACHE_NAME_LITERAL = 'v199'.
 // Previous merged release marker retained for regression coverage: CACHE_NAME_LITERAL = 'v197'.
@@ -243,6 +243,7 @@ const SHELL_FILES = [
   './listeningHistoryV2.js',
   './listeningIncrementalVault.js',
   './listenbrainzSync.js',
+  './listeningRecoveryV203.js',
   './listenbrainzReportingV145.js',
   './spotifyHistoryBootstrap.js',
   './icons.js',
