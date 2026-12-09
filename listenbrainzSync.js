@@ -273,7 +273,7 @@
       const incoming = await fetchNewListens({ ...remote, afterMs });
       // Save to the existing private Cloudflare vault *before* accepting new
       // events on the device. A failed remote write leaves local data intact.
-      if (incoming.length) await root.LiveVaultListeningVault.storeIncrementalEvents(incoming);
+      if (incoming.length) await root.LiveVaultListeningVault.storeIncrementalEvents(incoming, { includeExistingLocal: shouldAudit });
       const merged = incoming.length ? await history.mergeEvents(incoming) : {
         added: 0, skipped: 0, eventCount: meta?.eventCount || 0,
       };
