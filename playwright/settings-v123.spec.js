@@ -81,7 +81,14 @@ test('Data presents coverage, connections, export and device controls without ol
   await expect(screen.getByText('DATA COVERAGE', { exact:true })).toBeVisible();
   await expect(screen.getByText('CONNECTIONS', { exact:true })).toBeVisible();
   await expect(screen.getByText('EXPORT', { exact:true })).toBeVisible();
+  await expect(screen.getByText('LISTENING HISTORY', { exact:true })).toBeVisible();
+  await expect(screen.getByRole('button', { name:'Restore listening history' })).toBeVisible();
+  await expect(screen.getByText('Advanced settings', { exact:true })).toBeVisible();
+  await screen.getByText('Advanced settings', { exact:true }).click();
   await expect(screen.getByText('DEVICE', { exact:true })).toBeVisible();
+  await expect(screen.getByRole('button', { name:'Erase this device' })).toBeVisible();
+  await expect(screen.locator('[data-v123-history-import], [data-v123-history-clear]')).toHaveCount(0);
+  await expect(screen.locator('[data-v123-disconnect-data]')).toHaveCount(1);
   for (const label of ['ARTIST IDS','ARTIST PROFILES','CONCERT DATA','LISTENING DATA']) {
     await expect(screen.getByText(label, { exact:true })).toBeVisible();
   }
@@ -92,7 +99,7 @@ test('Data presents coverage, connections, export and device controls without ol
   await expect(screen.getByText('Album artwork', { exact:true })).toBeVisible();
   await expect(screen).not.toContainText('Live Vault');
   await expect(screen).not.toContainText('LiveVault');
-  await expect(screen.locator('.settings-v123-section')).toHaveCount(4);
+  await expect(screen.locator('.settings-v123-section')).toHaveCount(5);
   await expect(screen.locator('.settings-v123-maintenance')).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
