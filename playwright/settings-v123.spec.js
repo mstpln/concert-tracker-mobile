@@ -131,6 +131,40 @@ test('Restore rebuilds local listening statistics even when ListenBrainz is not 
   expect(await page.evaluate(() => window.__qaV203Prepared)).toBe(1);
 });
 
+
+test('Listening history merge keeps distinct listens and is idempotent on a new device', async ({ page }) => {
+  await openSettings(page);
+  const outcome = await page.evaluate(async () => {
+    const history = window.LiveVaultSpotifyHistory;
+    await history.getMeta();
+    const before = (await history.loadStoredEvents()).length;
+    const event = (id, track, source = 'listenbrainz') => ({
+      stableListenId: id,
+      listenedAt: '2026-07-30T12:34:56.000Z',
+      artistCreditName: 'Synthetic QA Band V203',
+      recordingTitle: track,
+      source,
+      listenedDurationMs: source === 'spotify_import' ? 120000 : null,
+      spotifyTrackId: source === 'spotify_import' ? 'synthetic-track' : null,
+    });
+    const batch = [
+      event('listenbrainz:qa-v203-a', 'Synthetic QA Track A'),
+      event('listenbrainz:qa-v203-b', 'Synthetic QA Track B'),
+    ];
+    const first = await history.mergeEvents(batch);
+    const replay = await history.mergeEvents(batch);
+    const crossProviderOverlap = await history.mergeEvents([
+      event('spotify_import:qa-v203-overlap', 'Synthetic QA Track A', 'spotify_import'),
+    ]);
+    const after = await history.loadStoredEvents();
+    return { before, first, replay, crossProviderOverlap, addedRecords: after.length - before };
+  });
+  expect(outcome.first.added).toBe(2);
+  expect(outcome.replay.added).toBe(0);
+  expect(outcome.crossProviderOverlap.added).toBe(0);
+  expect(outcome.addedRecords).toBe(2);
+});
+
 for (const colorScheme of ['light','dark']) {
   test(`Settings v123 follows the ${colorScheme} app theme`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
