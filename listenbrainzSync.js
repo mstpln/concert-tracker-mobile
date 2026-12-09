@@ -7,8 +7,10 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, (root) => {
   const API_ROOT = 'https://api.listenbrainz.org';
   const SETTINGS_KEY = 'livevault-listenbrainz-v1';
-  const PAGE_SIZE = 100;
-  const MAX_PAGES = 50;
+  // ListenBrainz permits 1,000 listens per call. Keep the existing 5,000
+  // listen safety ceiling but make large catch-ups five calls, not fifty.
+  const PAGE_SIZE = 1000;
+  const MAX_PAGES = 5;
   const AUTO_SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
   let settingsUiPromise = null;
   let syncPromise = null;
