@@ -70,8 +70,62 @@ test('fetches only newer listens and uses bounded paging', async () => {
   assert.equal(events.length, 1);
   assert.equal(events[0].listenedDurationMs, 180000);
   assert.equal(calls.length, 1);
-  assert.match(calls[0], /count=100/);
+  assert.match(calls[0], /count=1000/);
   assert.match(calls[0], /min_ts=1785751200/);
+});
+
+
+test('historical catch-up pages backward without combining forbidden min_ts and max_ts', async () => {
+  const calls = [];
+  const first = Array.from({ length: 1000 }, (_, index) => 1785751500 - index);
+  const returned = [first, [first.at(-1), first.at(-1) - 1, first.at(-1) - 2]];
+  const fetchImpl = async (url) => {
+    const current = new URL(url);
+    calls.push(current);
+    const seconds = returned.shift() || [];
+    return {
+      ok: true, status: 200,
+      json: async () => ({
+        payload: { listens: seconds.map((listened_at) => ({
+          listened_at,
+          track_metadata: { artist_name: 'Synthetic Artist', track_name: 'Synthetic Track' },
+        })) },
+      }),
+    };
+  };
+  const events = await listenbrainz.fetchNewListens({
+    userName: 'synthetic-user', token: 'synthetic-token',
+    afterMs: (first.at(-1) - 10) * 1000, fetchImpl,
+  });
+  assert.equal(events.length, 1002);
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].searchParams.has('min_ts'));
+  assert.ok(!calls[0].searchParams.has('max_ts'));
+  assert.ok(calls[1].searchParams.has('max_ts'));
+  assert.ok(!calls[1].searchParams.has('min_ts'));
+  assert.equal(calls[1].searchParams.get('max_ts'), String(first.at(-1) + 1));
+});
+
+test('historical catch-up rejects an unpageable same-second boundary rather than silently losing listens', async () => {
+  const raw = Array.from({ length: 1000 }, (_, index) => ({
+    listened_at: 1785751500,
+    track_metadata: { artist_name: 'Synthetic Artist', track_name: 'Synthetic Track ' + index },
+  }));
+  const fetchImpl = async () => ({
+    ok: true, status: 200,
+    json: async () => ({ payload: { listens: raw } }),
+  });
+  await assert.rejects(() => listenbrainz.fetchNewListens({
+    userName: 'synthetic-user', token: 'synthetic-token',
+    afterMs: 1785750000000, fetchImpl,
+  }), /could not safely pass/);
+});
+
+test('malformed provider history fails closed instead of reporting an empty successful sync', async () => {
+  await assert.rejects(() => listenbrainz.fetchNewListens({
+    userName: 'synthetic-user', token: 'synthetic-token', afterMs: 1785750000000,
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ payload: {} }) }),
+  }), /invalid listening response/);
 });
 
 test('ListenBrainz auto-sync due gate keeps the existing six-hour boundary', () => {

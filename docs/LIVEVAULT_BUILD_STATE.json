@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "generatorVersion": 1,
-  "appVersion": "v202",
-  "serviceWorkerCacheVersion": "v202",
+  "appVersion": "v203",
+  "serviceWorkerCacheVersion": "v203",
   "versionsMatch": true,
   "runtime": "plain-html-css-javascript-pwa",
   "expectedNodeMajor": 22,
@@ -140,6 +140,7 @@
     "listeningHistoryV2.js",
     "listeningIncrementalVault.js",
     "listenbrainzSync.js",
+    "listeningRecoveryV203.js",
     "listenbrainzReportingV145.js",
     "spotifyHistoryBootstrap.js",
     "conflictMerge.js",

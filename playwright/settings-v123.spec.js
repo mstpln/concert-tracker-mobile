@@ -81,7 +81,14 @@ test('Data presents coverage, connections, export and device controls without ol
   await expect(screen.getByText('DATA COVERAGE', { exact:true })).toBeVisible();
   await expect(screen.getByText('CONNECTIONS', { exact:true })).toBeVisible();
   await expect(screen.getByText('EXPORT', { exact:true })).toBeVisible();
+  await expect(screen.getByText('LISTENING HISTORY', { exact:true })).toBeVisible();
+  await expect(screen.getByRole('button', { name:'Restore listening history' })).toBeVisible();
+  await expect(screen.getByText('Advanced settings', { exact:true })).toBeVisible();
+  await screen.getByText('Advanced settings', { exact:true }).click();
   await expect(screen.getByText('DEVICE', { exact:true })).toBeVisible();
+  await expect(screen.getByRole('button', { name:'Erase this device' })).toBeVisible();
+  await expect(screen.locator('[data-v123-history-import], [data-v123-history-clear]')).toHaveCount(0);
+  await expect(screen.locator('[data-v123-disconnect-data]')).toHaveCount(1);
   for (const label of ['ARTIST IDS','ARTIST PROFILES','CONCERT DATA','LISTENING DATA']) {
     await expect(screen.getByText(label, { exact:true })).toBeVisible();
   }
@@ -92,9 +99,70 @@ test('Data presents coverage, connections, export and device controls without ol
   await expect(screen.getByText('Album artwork', { exact:true })).toBeVisible();
   await expect(screen).not.toContainText('Live Vault');
   await expect(screen).not.toContainText('LiveVault');
-  await expect(screen.locator('.settings-v123-section')).toHaveCount(4);
+  await expect(screen.locator('.settings-v123-section')).toHaveCount(5);
   await expect(screen.locator('.settings-v123-maintenance')).toBeVisible();
   await expectNoHorizontalOverflow(page);
+});
+
+
+test('Restore rebuilds local listening statistics even when ListenBrainz is not yet connected', async ({ page }) => {
+  await openSettings(page);
+  await page.evaluate(() => {
+    window.__qaV203Prepared = 0;
+    window.LiveVaultListeningRecoveryV203.restoreAll = async ({ onProgress }) => {
+      onProgress('Checking synthetic local backups…');
+      return {
+        eventCount: 253097,
+        firstListenedAt: '2009-01-16T00:00:00Z',
+        lastListenedAt: '2026-11-19T00:00:00Z',
+        warning: 'Connect ListenBrainz to recover newer listens.',
+      };
+    };
+    window.BandmarkrGau5PreparationIntegrationV121.runPreparation = async () => {
+      window.__qaV203Prepared += 1;
+      return { state: { status: 'complete' } };
+    };
+  });
+  const screen = page.locator('#screen-settings');
+  await screen.getByRole('tab', { name: 'Data' }).click();
+  await screen.getByRole('button', { name: 'Restore listening history' }).click();
+  await expect(screen.locator('[data-v203-history-status]')).toContainText('Listening statistics updated.');
+  await expect(screen.locator('[data-v203-history-status]')).toContainText('Connect ListenBrainz');
+  expect(await page.evaluate(() => window.__qaV203Prepared)).toBe(1);
+});
+
+
+test('Listening history merge keeps distinct listens and is idempotent on a new device', async ({ page }) => {
+  await openSettings(page);
+  const outcome = await page.evaluate(async () => {
+    const history = window.LiveVaultSpotifyHistory;
+    await history.getMeta();
+    const before = (await history.loadStoredEvents()).length;
+    const event = (id, track, source = 'listenbrainz') => ({
+      stableListenId: id,
+      listenedAt: '2026-07-30T12:34:56.000Z',
+      artistCreditName: 'Synthetic QA Band V203',
+      recordingTitle: track,
+      source,
+      listenedDurationMs: source === 'spotify_import' ? 120000 : null,
+      spotifyTrackId: source === 'spotify_import' ? 'synthetic-track' : null,
+    });
+    const batch = [
+      event('listenbrainz:qa-v203-a', 'Synthetic QA Track A'),
+      event('listenbrainz:qa-v203-b', 'Synthetic QA Track B'),
+    ];
+    const first = await history.mergeEvents(batch);
+    const replay = await history.mergeEvents(batch);
+    const crossProviderOverlap = await history.mergeEvents([
+      event('spotify_import:qa-v203-overlap', 'Synthetic QA Track A', 'spotify_import'),
+    ]);
+    const after = await history.loadStoredEvents();
+    return { before, first, replay, crossProviderOverlap, addedRecords: after.length - before };
+  });
+  expect(outcome.first.added).toBe(2);
+  expect(outcome.replay.added).toBe(0);
+  expect(outcome.crossProviderOverlap.added).toBe(0);
+  expect(outcome.addedRecords).toBe(2);
 });
 
 for (const colorScheme of ['light','dark']) {
