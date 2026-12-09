@@ -13,6 +13,7 @@
   let settingsUiPromise = null;
   let syncPromise = null;
   let foregroundSyncObserved = false;
+  const RECENT_OVERLAP_MS = 7 * 24 * 60 * 60 * 1000;
 
   function normalizeText(value) {
     return String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase('en');
@@ -145,6 +146,8 @@
         token: String(parsed.token),
         userName: String(parsed.userName),
         lastSyncAt: parsed.lastSyncAt || null,
+        lastHistoricalAuditAt: parsed.lastHistoricalAuditAt || null,
+        historyStartAt: parsed.historyStartAt || null,
       };
     } catch (_) {
       return null;
@@ -158,6 +161,8 @@
       token: String(value.token || current?.token || ''),
       userName: String(value.userName || current?.userName || ''),
       lastSyncAt: value.lastSyncAt || current?.lastSyncAt || null,
+      lastHistoricalAuditAt: value.lastHistoricalAuditAt || current?.lastHistoricalAuditAt || null,
+      historyStartAt: value.historyStartAt || current?.historyStartAt || null,
     }));
   }
 
@@ -188,39 +193,53 @@
   async function fetchNewListens({ userName, token, afterMs = 0, fetchImpl = root?.fetch } = {}) {
     if (!userName || !token) throw new Error('Connect ListenBrainz first.');
     const cutoffMs = Number.isFinite(Number(afterMs)) ? Number(afterMs) : 0;
-    const cutoffSeconds = Math.max(0, Math.floor(cutoffMs / 1000));
+    const cutoffSeconds = Math.floor(cutoffMs / 1000);
     const collected = [];
     const seen = new Set();
-    let cursor = { minTs: cutoffSeconds };
+    let cursor = { minTs: Math.max(0, cutoffSeconds) };
+    let previousOldest = Infinity;
 
     for (let page = 0; page < MAX_PAGES; page += 1) {
+      // ListenBrainz forbids using min_ts and max_ts together. The first page
+      // starts at the lower boundary; subsequent pages walk backward.
       const response = await fetchImpl(listensUrl(userName, cursor), {
-        headers: { Authorization: `Token ${token}` },
+        headers: { Authorization: 'Token ' + token },
       });
       if (response.status === 429) {
         const wait = Number(response.headers?.get?.('X-RateLimit-Reset-In'));
-        throw new Error(`ListenBrainz rate limit reached${Number.isFinite(wait) ? `; try again in ${wait} seconds` : ''}.`);
+        throw new Error('ListenBrainz rate limit reached' + (Number.isFinite(wait) ? '; retry in ' + wait + ' seconds' : '') + '.');
       }
-      if (!response.ok) throw new Error(`ListenBrainz returned HTTP ${response.status}.`);
-      const rawListens = extractListens(await response.json());
+      if (!response.ok) throw new Error('ListenBrainz returned HTTP ' + response.status + '.');
+      const body = await response.json();
+      if (!Array.isArray(body?.payload?.listens)) throw new Error('ListenBrainz returned an invalid listening response.');
+      const rawListens = body.payload.listens;
       if (!rawListens.length) break;
 
       let oldestSeconds = Infinity;
       for (const raw of rawListens) {
         const seconds = Number(raw?.listened_at);
-        if (Number.isFinite(seconds)) oldestSeconds = Math.min(oldestSeconds, seconds);
+        if (!Number.isSafeInteger(seconds) || seconds < 0) {
+          throw new Error('ListenBrainz returned a listen without a valid timestamp.');
+        }
+        oldestSeconds = Math.min(oldestSeconds, seconds);
+        if (seconds * 1000 <= cutoffMs) continue;
         const event = normalizeListen(raw);
-        if (!event || Date.parse(event.listenedAt) <= cutoffMs) continue;
-        const fingerprint = eventFingerprint(event);
-        const key = `${event.stableListenId}|${fingerprint}`;
+        if (!event) throw new Error('ListenBrainz returned an invalid listen. No partial sync was saved.');
+        const key = event.stableListenId + '|' + eventFingerprint(event);
         if (seen.has(key)) continue;
         seen.add(key);
         collected.push(event);
       }
-      if (rawListens.length < PAGE_SIZE || !Number.isFinite(oldestSeconds) || oldestSeconds <= cutoffSeconds) break;
-      cursor = { maxTs: Math.floor(oldestSeconds) - 1 };
+      if (rawListens.length < PAGE_SIZE || oldestSeconds * 1000 <= cutoffMs) break;
+      // Re-read the oldest second on the next page, since multiple listens
+      // can share a timestamp. Deduplication makes this overlap safe.
+      if (oldestSeconds >= previousOldest) {
+        throw new Error('ListenBrainz paging could not safely pass a timestamp boundary. No partial sync was saved.');
+      }
+      previousOldest = oldestSeconds;
+      cursor = { maxTs: oldestSeconds + 1 };
       if (page === MAX_PAGES - 1) {
-        throw new Error('ListenBrainz returned more than 5,000 new listens. No partial sync was saved; reduce the backlog before retrying.');
+        throw new Error('ListenBrainz returned more than 5,000 new listens. No partial sync was saved; use a larger history export.');
       }
     }
 
@@ -228,7 +247,7 @@
     return collected;
   }
 
-  async function syncNow() {
+  async function syncNow({ full = false, fromAt = null } = {}) {
     if (syncPromise) return syncPromise;
     syncPromise = (async () => {
       const remote = connection();
@@ -236,19 +255,37 @@
       if (!root?.LiveVaultSpotifyHistory || !root?.LiveVaultListeningVault) {
         throw new Error('Listening history is not ready yet.');
       }
-      const meta = await root.LiveVaultSpotifyHistory.getMeta().catch(() => null);
-      const afterMs = Date.parse(meta?.lastListenedAt || '') || 0;
-      const incoming = await fetchNewListens({ ...remote, afterMs });
-      if (!incoming.length) {
-        saveConnection({ ...remote, lastSyncAt: new Date().toISOString() });
-        return { added: 0, skipped: 0, eventCount: Number(meta?.eventCount) || 0 };
+      const history = root.LiveVaultSpotifyHistory;
+      const meta = await history.getMeta().catch(() => null);
+      const shouldAudit = full || !remote.lastHistoricalAuditAt;
+      let startAt = fromAt;
+      if (shouldAudit && !startAt) {
+        // Never derive initial historical coverage from the most recent listen:
+        // that would silently skip months missing on a new device.
+        const { manifest } = await root.LiveVaultListeningVault.readManifest();
+        startAt = manifest?.archive?.lastListenedAt || null;
+        if (!startAt) throw new Error('The Cloudflare Spotify archive is missing a recovery boundary.');
       }
-
-      await root.LiveVaultListeningVault.storeIncrementalEvents(incoming);
-      const merged = await root.LiveVaultSpotifyHistory.mergeEvents(incoming, { source: 'listenbrainz' });
-      await root.LiveVaultSpotifyHistory.applyToApp();
-      saveConnection({ ...remote, lastSyncAt: new Date().toISOString() });
-      return merged;
+      const boundary = Date.parse(startAt || '');
+      if (shouldAudit && !Number.isFinite(boundary)) throw new Error('Listening history has no verified starting date.');
+      const lastLocal = Date.parse(meta?.lastListenedAt || '') || 0;
+      const afterMs = shouldAudit ? boundary - 1000 : Math.max(0, lastLocal - RECENT_OVERLAP_MS);
+      const incoming = await fetchNewListens({ ...remote, afterMs });
+      // Save to the existing private Cloudflare vault *before* accepting new
+      // events on the device. A failed remote write leaves local data intact.
+      if (incoming.length) await root.LiveVaultListeningVault.storeIncrementalEvents(incoming);
+      const merged = incoming.length ? await history.mergeEvents(incoming) : {
+        added: 0, skipped: 0, eventCount: meta?.eventCount || 0,
+      };
+      if (merged.added) await history.applyToApp();
+      const completedAt = new Date().toISOString();
+      saveConnection({
+        ...remote,
+        lastSyncAt: completedAt,
+        lastHistoricalAuditAt: shouldAudit ? completedAt : remote.lastHistoricalAuditAt,
+        historyStartAt: shouldAudit ? new Date(boundary).toISOString() : remote.historyStartAt,
+      });
+      return { ...merged, checkedThroughAt: completedAt, historicalAudit: shouldAudit };
     })().finally(() => { syncPromise = null; });
     return syncPromise;
   }
