@@ -142,7 +142,16 @@
     return { eventCount: ordered.length };
   }
 
-  async function mergeEvents(events) {
+  let mergeWriteQueue = Promise.resolve();
+  function mergeEvents(events) {
+    // Restore, incremental hydration, and foreground sync can overlap.
+    // Serialize the read/merge/write cycle to prevent lost local listens.
+    const pending = mergeWriteQueue.then(() => mergeEventsExclusive(events));
+    mergeWriteQueue = pending.catch(() => {});
+    return pending;
+  }
+
+  async function mergeEventsExclusive(events) {
     const incoming = (events || []).map(sanitizeEvent).filter(Boolean);
     const db = await openDb();
     const readTx = db.transaction([STORE_NAME, META_STORE], 'readonly');
