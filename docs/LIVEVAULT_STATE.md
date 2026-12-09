@@ -1,4 +1,4 @@
-## v203 — Safe listening recovery and automatic gap checks (PR pending, not deployed)
+## v203 — Safe listening recovery and automatic gap checks
 
 - Settings > Data now exposes one **Restore listening history** action. It reads the Cloudflare Spotify archive and ListenBrainz incrementals, verifies SHA-256 and event counts, merges without replacing locally stored listens, and refreshes the listening screens. The old destructive manual import/clear actions are removed from the unified Settings Data interface. Advanced settings retains device erasure and optional statistics/metadata repairs; the duplicate device disconnect control is removed.
 - The restore action initiates a full ListenBrainz catch-up **from the archive's verified July 2026 boundary**, not merely the newest local listen. ListenBrainz must be connected on each phone for post-backup catch-up. A failed provider fetch or remote backup write fails closed and does not report successful full coverage; Cloudflare archives are never overwritten by recovery. Listening statistics are prepared on-device after successful full sync; preparation may pause when the app is backgrounded.
