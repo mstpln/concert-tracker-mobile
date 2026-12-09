@@ -52,7 +52,7 @@
       } else {
         progress(onProgress, 'Checking ListenBrainz for missing or newer listens…');
         try {
-          sync = await root.LiveVaultListenBrainz.syncNow({ full: true });
+          sync = await root.LiveVaultListenBrainz.syncNow({ full: true, fromAt: archive.lastListenedAt });
         } catch (error) {
           warning = 'Cloudflare history restored, but the ListenBrainz catch-up could not finish: '
             + (error?.message || 'Connection failed.') + ' Retry Restore listening history.';
