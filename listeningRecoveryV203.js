@@ -38,9 +38,16 @@
         onProgress: (done, total) => progress(onProgress, 'Checking listening backups (' + done + ' of ' + total + ')…'),
       });
 
+      // A Spotify archive can contain same-second identical plays. Those may
+      // legitimately deduplicate against each other or the existing device.
+      // Check every verified source event was processed, not that the stored
+      // unique count equals the pre-deduplication archive size.
+      if (base.restored !== archive.eventCount || base.added + base.skipped !== archive.eventCount) {
+        throw new Error('Not every verified historical listen was processed.');
+      }
       let meta = await history.getMeta();
-      if (!meta || meta.eventCount < archive.eventCount
-          || Date.parse(meta.firstListenedAt || '') > Date.parse(archive.firstListenedAt || '')) {
+      if (!meta || meta.eventCount < 1 || !Number.isFinite(Date.parse(meta.firstListenedAt || ''))
+          || Date.parse(meta.firstListenedAt) > Date.parse(archive.firstListenedAt || '')) {
         throw new Error('Restored history did not pass the local archive coverage check.');
       }
       await history.applyToApp();
@@ -60,7 +67,7 @@
       }
 
       meta = await history.getMeta();
-      if (!meta || meta.eventCount < archive.eventCount) {
+      if (!meta || meta.eventCount < 1) {
         throw new Error('Listening history is still incomplete. Existing records were not removed.');
       }
       return {
