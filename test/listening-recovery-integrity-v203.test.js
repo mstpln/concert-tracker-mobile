@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createHash, webcrypto } = require('node:crypto');
+const { createHash } = require('node:crypto');
 const { gzipSync } = require('node:zlib');
 
 const vault = require('../listeningVault.js');
@@ -66,14 +66,12 @@ async function fixtures({ corruptSecond = false } = {}, run) {
       item.path, { bytes: corruptSecond && index === 1 ? gzipSync('tampered') : item.bytes },
     ]),
   ]);
-  const keys = ['fetch','rsGetConnection','crypto','DecompressionStream','LiveVaultSpotifyHistory'];
+  const keys = ['fetch','rsGetConnection','LiveVaultSpotifyHistory'];
   const originals = Object.fromEntries(keys.map((key) => [key, { set: Object.prototype.hasOwnProperty.call(globalThis, key), value: globalThis[key] }]));
   const calls = [];
   let hydrate = 0;
   let replaced = false;
   globalThis.rsGetConnection = () => ({ endpoint: 'https://qa-listening.invalid', token:'synthetic-not-a-token' });
-  globalThis.crypto = webcrypto;
-  globalThis.DecompressionStream = globalThis.DecompressionStream || DecompressionStream;
   globalThis.fetch = async (url) => {
     const path = new URL(url).pathname.slice(1);
     const object = sources.get(path);
