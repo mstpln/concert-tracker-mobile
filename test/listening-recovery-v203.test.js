@@ -27,20 +27,20 @@ function withGlobals(values, run) {
   })();
 }
 
-function fixture({ connected = true, archive = ARCHIVE, fails = false } = {}) {
+function fixture({ connected = true, archive = ARCHIVE, fails = false, duplicates = 0 } = {}) {
   const called = [];
-  let count = 250403;
+  let count = 250403 - duplicates;
   const vault = {
     readManifest: async () => ({ manifest: { archive } }),
     restoreFromCloudflare: async () => {
       called.push('archive');
       if (fails) throw Error('Corrupt historical backup');
-      return { added: 250403, restored: 250403 };
+      return { added: 250403 - duplicates, restored: 250403, skipped: duplicates };
     },
     restoreIncrementals: async ({ onProgress }) => {
       called.push('incrementals');
       onProgress(1, 1);
-      count = 253097;
+      count = 253097 - duplicates;
       return { added: 2694, verified: 1 };
     },
   };
@@ -81,6 +81,21 @@ test('restores base, verified increments, and full ListenBrainz coverage in orde
     assert.equal(result.providerAdded, 10);
     assert.equal(result.warning, null);
     assert.ok(progress.some((text) => /checking/i.test(text)));
+  });
+});
+
+test('valid same-second duplicates are accounted for without rejecting verified archive recovery', async () => {
+  const item = fixture({ duplicates: 3 });
+  await withGlobals({
+    __LIVEVAULT_QA_SYNTHETIC_LISTENING__: false,
+    LiveVaultListeningVault: item.vault,
+    LiveVaultSpotifyHistory: item.history,
+    LiveVaultListenBrainz: item.brainz,
+  }, async () => {
+    const result = await recovery.restoreAll();
+    assert.equal(result.archiveCount, 250403);
+    assert.equal(result.eventCount, 253094);
+    assert.equal(result.warning, null);
   });
 });
 
