@@ -17,7 +17,7 @@ In **Settings → General**:
 
 ## Rules for `main`
 
-The owner approved the following target configuration on 2026-12-28. Verify the installed settings and record completion in LIVEVAULT_STATE.md; this approved specification is not itself proof of enforcement.
+The owner approved this configuration on 2026-12-28. It was activated the same day and verified via GitHub REST: repository ruleset ID `30716535`, `enforcement: active`, `refs/heads/main` only, empty `bypass_actors`, `current_user_can_bypass: never`, all four status checks bound to GitHub Actions integration ID `15368`, and `main` reports `protected: true`. See LIVEVAULT_STATE.md for the implementation record.
 
 In **Settings → Rules → Rulesets**, use one branch ruleset named **Bandmarkr – Protect main**:
 
