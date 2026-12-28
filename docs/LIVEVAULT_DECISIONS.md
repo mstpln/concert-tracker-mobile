@@ -1,4 +1,13 @@
 # LiveVault Decisions
+
+## Repository visibility and main protection — approved 2026-12-28
+
+**Decision:** Bandmarkr deliberately retains a public source repository. Public visibility is not an outstanding security finding or a reason to migrate the hosting. The repository and build artifacts must never contain secrets, API keys, tokens, private user data or sensitive personal information; private application data remains behind the authenticated Cloudflare Worker and R2.
+
+**Decision:** Enforce a single active branch ruleset named `Bandmarkr – Protect main` targeting only `main`, with no permanent bypass actors (including administrators). Require a pull request, zero approving reviews, up-to-date branches, the four existing GitHub Actions PR QA checks (Unit and safety checks, GitHub Pages artifact safety, Mobile Chromium QA, Desktop Chromium QA), block force pushes and restrict deletion. Keep existing merge methods and keep auto-merge disabled. Do not require production deployments, manual maintenance/QA workflows, external previews, separate reviewer approval, signed commits or linear history as ruleset gates. Continue applicable CodeQL/diff review before merge.
+
+**Consequence:** The technical gate never replaces the owner's explicit `Merge it` authorization. Do not alter app code, version/cache, providers, workflows, production data or Cloudflare configuration for this security improvement. If needed, temporarily disable the ruleset only with explicit owner approval, diagnose and restore it; no permanent bypass. Verify the actual installed rules separately before declaring implementation complete.
+
 ## v203 — Read-only validated recovery plus future ListenBrainz continuity
 
 **Decision:** Historical Spotify listens and existing ListenBrainz incrementals in Cloudflare R2 are immutable reference backups. A new Settings > Data restore action must verify every download, merge it into IndexedDB without deleting existing observations, and only then attempt a full provider catch-up from the historical archive boundary. Remote archive restoration never invokes replaceEvents. An incremental download fails before local merge if any object fails verification. Duplicate source IDs or same-second normalized artist/title fingerprints are ignored; no provider-owned evidence or reviewed decisions are guessed or overwritten.
