@@ -8,24 +8,30 @@ Repository settings should protect `main`, keep pull-request QA visible and pres
 
 In **Settings → General**:
 
+- deliberately retain public repository visibility; keep all credentials, sensitive personal information and private application data out of source and artifacts; private user data remains protected by the Cloudflare Worker and R2;
 - keep pull requests enabled;
 - optionally enable automatic deletion of merged head branches;
-- do not enable auto-merge for LiveVault work unless the user explicitly approves that behavior;
+- keep auto-merge disabled; the owner must explicitly authorize each merge;
 - keep GitHub Pages configured from `main` as it is today;
 - do not change the production Pages source while reviewing the QA foundation.
 
 ## Rules for `main`
 
-In **Settings → Rules → Rulesets**, create or update an optional ruleset targeting `main` with the protections available on the current GitHub plan:
+The owner approved this configuration on 2026-12-28. It was activated the same day and verified via GitHub REST: repository ruleset ID `30716535`, `enforcement: active`, `refs/heads/main` only, empty `bypass_actors`, `current_user_can_bypass: never`, all four status checks bound to GitHub Actions integration ID `15368`, and `main` reports `protected: true`. See LIVEVAULT_STATE.md for the implementation record.
 
-- require changes to arrive through a pull request;
-- block force pushes;
-- block branch deletion;
-- require the available PR QA checks before merge;
-- require conversations to be resolved when review threads exist;
-- allow the repository owner to merge only after explicit approval in the project workflow.
+In **Settings → Rules → Rulesets**, use one branch ruleset named **Bandmarkr – Protect main**:
 
-Do not select unavailable Enterprise-only controls. The exact interface and available options may differ by plan; use the closest supported equivalent rather than weakening the repository with a custom workaround.
+- enforcement: Active; target: `main` only; no permanent bypass list, including administrators;
+- require a pull request before merging, with zero approving reviews; do not require Code Owners, additional reviewers or conversation resolution;
+- require status checks to pass, with branches up to date before merging;
+- required checks from GitHub Actions: `Unit and safety checks`, `GitHub Pages artifact safety`, `Mobile Chromium QA`, `Desktop Chromium QA`;
+- block force pushes and restrict deletion;
+- preserve available merge methods and keep auto-merge disabled;
+- do not require deployments, external previews, manual workflow checks, linear history, signed commits or a merge queue. Continue applicable CodeQL and diff review as part of the manual release gate.
+
+If an existing QA check is not selectable, obtain fresh results using a reviewed documentation-only PR; do not weaken the gate or trigger production research. No merge before both required checks and explicit owner authorization (`Merge it`). A merge can trigger existing Pages and QA preview deployments; separately obtain relevant production approval.
+
+Rollback: with explicit owner authorization, temporarily set the ruleset to Disabled, diagnose the issue, then restore and verify Active. Keep the existing manual merge gate during any temporary disablement. A ruleset change alone does not require an app build/version bump.
 
 ## Actions secrets and variables
 
